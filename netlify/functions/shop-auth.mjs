@@ -26,10 +26,17 @@ const json = (body, status = 200) =>
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
   });
 
+// How each uploaded photo shows in the gallery: { id: { hide, fit, pos } }.
+// Anyone may read it (the gallery page needs it). Saving needs the password.
+const PHOTO_ID = /^[A-Za-z0-9_\-\/]{1,120}$/;
+
 export default async (req) => {
+  const store = getStore('grace-shop-auth');
+  if (req.method === 'GET') {
+    return json({ photos: (await store.get('photos', { type: 'json' })) || {} });
+  }
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
 
-  const store = getStore('grace-shop-auth');
   let body;
   try { body = await req.json(); } catch { return json({ error: 'bad request' }, 400); }
 
@@ -75,6 +82,33 @@ export default async (req) => {
     const salt = randomBytes(16).toString('hex');
     await store.setJSON('password', { salt, hash: hash(next, salt), set: Date.now() });
     return json({ ok: true, preset: PRESET });
+  }
+
+  // Save how his photos show, and which are off the site. Requires the password.
+  // The page sends the whole list, so two quick changes cannot undo each other.
+  if (action === 'photos') {
+    if (!record) return json({ error: 'No password set yet.' }, 409);
+    if (!same(hash(String(body.password || ''), record.salt), record.hash)) {
+      await new Promise(r => setTimeout(r, 600));
+      return json({ ok: false, error: 'Please sign in again.' }, 401);
+    }
+    const sent = body.photos;
+    if (!sent || typeof sent !== 'object' || Array.isArray(sent)) return json({ error: 'bad request' }, 400);
+    const entries = Object.entries(sent);
+    if (entries.length > 2000) return json({ error: 'too many photos' }, 400);
+    const photos = {};
+    for (const [id, v] of entries) {
+      if (!PHOTO_ID.test(id) || !v) continue;
+      const one = {};
+      if (v.hide === true) one.hide = true;
+      if (v.fit === 'fill') {
+        one.fit = 'fill';
+        one.pos = ['top', 'middle', 'bottom'].includes(v.pos) ? v.pos : 'middle';
+      }
+      if (Object.keys(one).length) photos[id] = one;
+    }
+    await store.setJSON('photos', photos);
+    return json({ ok: true, photos });
   }
 
   return json({ error: 'unknown action' }, 400);

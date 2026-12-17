@@ -37,13 +37,22 @@ button:hover{background:#d9a457}
 button:disabled{opacity:.55;cursor:default}
 #status{margin-top:14px;font-size:.93rem;min-height:1.4em}
 .ok{color:#2f7d4f}.err{color:#b03030}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:18px;margin-top:8px}
 .tile{background:#fff;border:1px solid rgba(19,38,30,.12);border-radius:4px;overflow:hidden}
-.tile img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.tile{display:flex;flex-direction:column;border:2px solid var(--patina)}.tile .pic{background:var(--forest);height:260px;display:flex;align-items:center;justify-content:center}
+.tile img{display:block;max-width:100%;max-height:260px}
 .tile .cap{padding:8px 10px;font-size:.8rem;color:#4a5a50;min-height:2.2em}
-.tile .del{width:100%;background:transparent;color:#b03030;border:0;border-top:1px solid rgba(19,38,30,.1);
-           padding:9px;font-size:.82rem;font-weight:700;cursor:pointer;border-radius:0}
-.tile .del:hover{background:rgba(176,48,48,.08)}
+.tile .ctl{padding:12px;display:grid;gap:10px;margin-top:auto}
+.tile button{width:100%;padding:12px 8px;font-size:1rem;border-radius:4px;min-height:48px;border:2px solid var(--forest);background:#fff;color:var(--forest)}
+.tile button:hover{background:var(--pine-2)}
+.tile button[aria-pressed=true]{background:var(--forest);color:#fff}
+.tile .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tile .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.tile p{margin:0;font-size:.92rem;font-weight:700}
+.tile .del{background:#9c2525;border-color:#9c2525;color:#fff}.tile .del:hover{background:#7d1c1c}
+.tile.off img{opacity:.45}
+.tile button:focus-visible{outline:4px solid var(--brass);outline-offset:2px}
+#saved{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--forest);color:#fff;padding:14px 24px;border-radius:6px;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.35);z-index:900;max-width:90vw;text-align:center}
+#saved.bad{background:#9c2525}#saved[hidden]{display:none}
 h2.sec{font-family:Georgia,serif;font-size:1.3rem;margin:30px 0 4px}
 .note{font-size:.86rem;color:#5a6b60;margin:0 0 14px}
 .bar{height:6px;background:rgba(19,38,30,.12);border-radius:3px;overflow:hidden;margin-top:12px;display:none}
@@ -75,7 +84,7 @@ h2.sec{font-family:Georgia,serif;font-size:1.3rem;margin:30px 0 4px}
 
 <div class="wrap">
   <h1>Add photos of finished work</h1>
-  <p class="sub">Anything you upload here shows up on the website straight away. If one doesn't look right, delete it and take another.</p>
+  <p class="sub">Anything you upload here shows up on the website straight away. Your whole picture shows, nothing gets cut off. You can change or remove any photo below.</p>
 
   <div class="tips">
     <h2>Before you take the picture</h2>
@@ -104,8 +113,12 @@ h2.sec{font-family:Georgia,serif;font-size:1.3rem;margin:30px 0 4px}
   </div>
 
   <h2 class="sec">Already on the website</h2>
-  <p class="note">Newest first. Delete removes it from the site immediately.</p>
+  <p class="note" style="font-size:1rem">Newest first. Changes save by themselves and can take about a minute to show on the website.</p>
   <div class="grid" id="grid"><p class="note">Loading…</p></div>
+  <div id="offwrap" hidden><h2 class="sec">Photos you took off the site</h2>
+  <p class="note" style="font-size:1rem">Nobody sees these on your website. Press Put it back if you change your mind.</p>
+  <div class="grid" id="offgrid"></div></div>
+  <div id="saved" role="status" hidden></div>
 </div>
 
 <script>
@@ -114,31 +127,102 @@ var PRESET = null;  // handed back by the server once the password checks out
 var TAG = 'grace-shop';
 var LIST = 'https://res.cloudinary.com/' + CLOUD + '/image/list/' + TAG + '.json';
 
-function thumb(id, v){ return 'https://res.cloudinary.com/' + CLOUD + '/image/upload/f_auto,q_auto,w_600,c_fill,ar_4:3/v' + v + '/' + id; }
+var AUTH = '/.netlify/functions/shop-auth';
+var PW = '';      // kept only while this page is open
+var SET = {};     // how each photo shows: { id: { hide, fit, pos } }
+var PHOTOS = [];
 
-function tokenStore(){ try { return JSON.parse(localStorage.getItem('gwTokens') || '{}'); } catch(e){ return {}; } }
-function saveToken(id, t){ var s = tokenStore(); s[id] = t; localStorage.setItem('gwTokens', JSON.stringify(s)); }
+function thumb(x){
+  var o = SET[x.public_id] || {}, g = { top:'g_north,', bottom:'g_south,' }[o.pos] || 'g_center,';
+  return 'https://res.cloudinary.com/' + CLOUD + '/image/upload/f_auto,q_auto,'
+       + (o.fit === 'fill' ? 'c_fill,ar_4:3,' + g : 'c_limit,') + 'w_600/v' + x.version + '/' + x.public_id;
+}
+function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 
 async function loadGrid(){
   var g = document.getElementById('grid');
   try {
-    var r = await fetch(LIST + '?t=' + Date.now());
-    if (!r.ok) throw new Error(r.status);
-    var d = await r.json();
-    var res = (d.resources || []).sort(function(a,b){ return (b.version||0) - (a.version||0); });
-    if (!res.length){ g.innerHTML = '<p class="note">Nothing uploaded yet.</p>'; return; }
-    var tokens = tokenStore();
-    g.innerHTML = res.map(function(x){
-      var cap = (x.context && x.context.custom && x.context.custom.caption) || '';
-      var canDel = !!tokens[x.public_id];
-      return '<div class="tile" id="t-' + x.public_id.replace(/[^a-z0-9]/gi,'_') + '">'
-           + '<img src="' + thumb(x.public_id, x.version) + '" alt="' + cap.replace(/"/g,'') + '">'
-           + '<div class="cap">' + (cap || '&nbsp;') + '</div>'
-           + (canDel ? '<button class="del" onclick="del(\'' + x.public_id + '\')">Delete</button>' : '')
-           + '</div>';
-    }).join('');
+    var both = await Promise.all([fetch(LIST + '?t=' + Date.now()), fetch(AUTH)]);
+    if (!both[0].ok || !both[1].ok) throw new Error('list');
+    PHOTOS = ((await both[0].json()).resources || []).sort(function(a,b){ return (b.version||0) - (a.version||0); });
+    SET = (await both[1].json()).photos || {};
+    try { var last = JSON.parse(localStorage.getItem('gwSet') || 'null'); if (last && Date.now() - last.at < 120000) SET = last.set; } catch(e){}
+    draw();
   } catch(e){
-    g.innerHTML = '<p class="note">Could not load the list yet. If you just changed a Cloudinary setting, give it a minute and refresh.</p>';
+    g.innerHTML = '<p class="note" style="font-size:1rem">Could not load your photos. Wait a minute, then refresh this page.</p>';
+  }
+}
+
+function draw(){
+  var g = document.getElementById('grid'), off = document.getElementById('offgrid');
+  g.innerHTML = ''; off.innerHTML = '';
+  PHOTOS.forEach(function(x, n){
+    var hide = (SET[x.public_id] || {}).hide;
+    (hide ? off : g).appendChild(tile(x, n));
+  });
+  if (!g.children.length) g.appendChild(el('p', 'note', 'Nothing on the website yet.'));
+  document.getElementById('offwrap').hidden = !off.children.length;
+}
+
+function tile(x, n){
+  var o = SET[x.public_id] || {};
+  var cap = (x.context && x.context.custom && x.context.custom.caption) || '';
+  var name = cap || 'photo ' + (n + 1);
+  var t = el('div', 'tile' + (o.hide ? ' off' : '')), pic = el('div', 'pic'), img = el('img');
+  img.loading = 'lazy'; img.src = thumb(x); img.alt = name;
+  pic.appendChild(img); t.appendChild(pic);
+  if (cap) t.appendChild(el('div', 'cap', cap));
+  var ctl = el('div', 'ctl');
+  function btn(box, text, pressed, change, cls){
+    var b = el('button', cls, text); b.type = 'button';
+    if (pressed !== null) b.setAttribute('aria-pressed', pressed);
+    b.setAttribute('aria-label', text + ', ' + name);
+    b.onclick = function(){ save(x, change, t, n, text); };
+    box.appendChild(b);
+  }
+  if (o.hide){ btn(ctl, 'Put it back', null, { hide: false }); }
+  else {
+    var fill = o.fit === 'fill', two = el('div', 'two');
+    btn(two, 'Whole photo', !fill, { fit: 'whole' });
+    btn(two, 'Fill the frame', fill, { fit: 'fill', pos: o.pos || 'middle' });
+    ctl.appendChild(two);
+    if (fill){
+      ctl.appendChild(el('p', '', 'Which part should show?'));
+      var three = el('div', 'three');
+      ['Top','Middle','Bottom'].forEach(function(w){ btn(three, w, (o.pos || 'middle') === w.toLowerCase(), { fit: 'fill', pos: w.toLowerCase() }); });
+      ctl.appendChild(three);
+    }
+    btn(ctl, 'Remove from my site', null, { hide: true }, 'del');
+  }
+  t.appendChild(ctl);
+  return t;
+}
+
+var savedTimer, queue = Promise.resolve();
+function say(text, bad){
+  var s = document.getElementById('saved'); s.textContent = text; s.className = bad ? 'bad' : ''; s.hidden = false;
+  clearTimeout(savedTimer); savedTimer = setTimeout(function(){ s.hidden = true; }, bad ? 7000 : 3500);
+}
+
+async function save(x, change, t, n, pressed){
+  var id = x.public_id, before = JSON.stringify(SET), now = Object.assign({}, SET[id], change);
+  if (now.fit !== 'fill'){ delete now.fit; delete now.pos; }
+  if (!now.hide) delete now.hide;
+  if (Object.keys(now).length) SET[id] = now; else delete SET[id];
+  if ('hide' in change) draw();
+  else {
+    var fresh = tile(x, n); t.replaceWith(fresh);
+    fresh.querySelectorAll('button').forEach(function(b){ if (b.textContent === pressed) b.focus(); });
+  }
+  say('Saving…');
+  try {
+    var r = await (queue = queue.catch(function(){}).then(function(){ return api({ action:'photos', password: PW, photos: SET }); }));
+    if (!r.data.ok) throw new Error(r.data.error || '');
+    try { localStorage.setItem('gwSet', JSON.stringify({ at: Date.now(), set: SET })); } catch(e){}
+    say(change.hide === true ? 'Removed. It can take about a minute to leave your website.' : change.hide === false ? 'It is back on your website.' : 'Saved.');
+  } catch(e){
+    SET = JSON.parse(before); draw();
+    say('That did not save. ' + (e.message || 'Check your internet and try again.'), true);
   }
 }
 
@@ -163,7 +247,7 @@ async function upload(){
     try {
       var r = await fetch('https://api.cloudinary.com/v1_1/' + CLOUD + '/image/upload', { method:'POST', body: fd });
       var d = await r.json();
-      if (d.public_id){ done++; if (d.delete_token) saveToken(d.public_id, d.delete_token); }
+      if (d.public_id){ done++; }
       else failed++;
     } catch(e){ failed++; }
     bar.querySelector('i').style.width = Math.round(((i+1)/total)*100) + '%';
@@ -178,26 +262,6 @@ async function upload(){
   setTimeout(loadGrid, 1200);
 }
 
-async function del(publicId){
-  if (!confirm('Remove this photo from the website?')) return;
-  var tokens = tokenStore();
-  var t = tokens[publicId];
-  var st = document.getElementById('status');
-  if (!t){ st.className='err'; st.textContent = 'That photo can no longer be removed from this page, ask Maurice.'; return; }
-  try {
-    var fd = new FormData(); fd.append('token', t);
-    var r = await fetch('https://api.cloudinary.com/v1_1/' + CLOUD + '/delete_by_token', { method:'POST', body: fd });
-    if (!r.ok) throw new Error(r.status);
-    st.className='ok'; st.textContent = 'Photo removed.';
-    delete tokens[publicId]; localStorage.setItem('gwTokens', JSON.stringify(tokens));
-    setTimeout(loadGrid, 800);
-  } catch(e){
-    st.className='err'; st.textContent = 'Could not remove it, ask Maurice to take it down.';
-  }
-}
-
-
-var AUTH='/.netlify/functions/shop-auth';
 var gateMode='check';
 
 async function api(payload){
@@ -241,7 +305,7 @@ async function gateGo(){
   var r=await api({action:gateMode, password:pw});
   btn.disabled=false;
   if(r.data.ok && r.data.preset){
-    PRESET=r.data.preset;
+    PRESET=r.data.preset; PW=pw;
     document.getElementById('gate').style.display='none';
     loadGrid();
   } else {
@@ -256,6 +320,7 @@ async function changePw(){
   var again=prompt('Type the new one again:'); if(again===null) return;
   if(next!==again){ alert('The two new passwords do not match.'); return; }
   var r=await api({action:'change', current:cur, next:next});
+  if(r.data.ok) PW=next;
   alert(r.data.ok ? 'Password changed.' : (r.data.error || 'Could not change it.'));
 }
 

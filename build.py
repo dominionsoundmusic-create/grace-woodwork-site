@@ -404,6 +404,7 @@ class Builder:
             self.write(str(out_path_for(page["url"], Path(".")))[0:], text)
         self.write("assets/site.css", (SRC / "static" / "site.css").read_text())
         self.write("assets/site.js", (SRC / "static" / "site.js").read_text())
+        self.write("assets/gallery.js", (SRC / "static" / "gallery.js").read_text())
         # webp copies for every photo in /images (gallery and blog robots use them too)
         for f in sorted(IMAGES.glob("*.jpg")):
             if not f.name.startswith("logo"):
