@@ -2,6 +2,31 @@
    chose "Fill the frame" for it on /shop-upload.html. If anything fails, the built-in photos below
    are already on the page. */
 (function () {
+  /* Show the first few, then one button that shows all the rest at once. */
+  function trim(grid, keep) {
+    var rest = [].slice.call(grid.children, keep);
+    if (rest.length < 3) return;
+    rest.forEach(function (f) { f.hidden = true; });
+    /* Never leave one or two photos alone on the last row before the button. */
+    var edge = grid.getBoundingClientRect().right, i = keep, top;
+    var last = grid.children[keep - 1].getBoundingClientRect();
+    if (edge - last.right > 4) {
+      top = last.top;
+      while (i > 4 && grid.children[i - 1].getBoundingClientRect().top >= top - 2) i--;
+      rest = [].slice.call(grid.children, i);
+      rest.forEach(function (f) { f.hidden = true; });
+    }
+    var p = document.createElement("p"), b = document.createElement("button");
+    p.className = "more-shots"; b.type = "button"; b.className = "btn btn--brass";
+    b.textContent = "Show more photos (" + rest.length + ")";
+    b.addEventListener("click", function () {
+      rest.forEach(function (f) { f.hidden = false; });
+      rest[0].tabIndex = -1; rest[0].focus({ preventScroll: true }); p.remove();
+    });
+    p.appendChild(b); grid.after(p);
+  }
+  var old = document.getElementById("built-in-shots");
+  if (old) trim(old, 12);
   var box = document.getElementById("new-shots");
   if (!box || !window.fetch) return;
   var C = "https://res.cloudinary.com/rxnz5l6u/image/";
@@ -29,6 +54,6 @@
       if (cap) { var c = document.createElement("figcaption"); c.textContent = cap; fig.appendChild(c); }
       frag.appendChild(fig); count++;
     });
-    if (count) { box.appendChild(frag); box.hidden = false; }
+    if (count) { box.appendChild(frag); box.hidden = false; trim(box, 14); }
   }).catch(function () {});
 })();

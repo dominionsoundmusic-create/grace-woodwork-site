@@ -19,7 +19,7 @@ hero:
   <h2 id="gallery-title">From the shop</h2>
   <p>The newest photos from the shop appear first. Below them are 36 pieces from the last few years: furniture repair and refinishing, custom furniture, cabinets and built-ins, and signs.</p>
   <div class="rule" aria-hidden="true" style="margin:22px 0 28px"></div>
-<style>.new-shots{--h:300px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:36px}.new-shots[hidden]{display:none}.new-shots figure{--r:.75;margin:0;flex:calc(var(--r)*100) 1 calc(var(--r)*var(--h));max-width:calc(var(--r)*var(--h)*1.6);background:var(--moss-2);border-radius:2px;overflow:hidden}.new-shots img{display:block;width:100%;height:auto;aspect-ratio:var(--r)}.new-shots figcaption{padding:10px 12px;font:500 .8rem/1.4 var(--mono);color:#fff}@media(max-width:600px){.new-shots{--h:250px}}</style>
+<style>.new-shots{--h:300px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:36px}.new-shots[hidden],.new-shots figure[hidden],.shot-grid figure[hidden]{display:none}.more-shots{text-align:center;margin:26px 0 44px}.more-shots .btn{font-size:1.05rem;cursor:pointer}.new-shots figure:focus,.shot-grid figure:focus{outline:none}.new-shots figure{--r:.75;margin:0;flex:calc(var(--r)*100) 1 calc(var(--r)*var(--h));max-width:calc(var(--r)*var(--h)*1.6);background:var(--moss-2);border-radius:2px;overflow:hidden}.new-shots img{display:block;width:100%;height:auto;aspect-ratio:var(--r)}.new-shots figcaption{padding:10px 12px;font:500 .8rem/1.4 var(--mono);color:#fff}@media(max-width:600px){.new-shots{--h:250px}}</style>
   <div class="new-shots" id="new-shots" hidden></div>
   <div class="shot-grid" id="built-in-shots">
     <figure class="shot">{{ picture("work-01.jpg", "Restored church pew", 1000, 750, "(max-width: 600px) 100vw, (max-width: 1100px) 50vw, 25vw", ' loading="lazy" decoding="async"') }}<figcaption>Restored church pew</figcaption></figure>
@@ -60,7 +60,7 @@ hero:
     <figure class="shot">{{ picture("work-36.jpg", "Cabinet doors, ready for finish", 1000, 750, "(max-width: 600px) 100vw, (max-width: 1100px) 50vw, 25vw", ' loading="lazy" decoding="async"') }}<figcaption>Cabinet doors, ready for finish</figcaption></figure>
   </div>
   <p style="margin-top:30px"><a class="btn btn--brass" href="/#quote">Send a photo of yours</a></p>
-<script src="/assets/gallery.js?v=cfe372c5" defer></script>
+<script src="/assets/gallery.js?v=e3ea1cc5" defer></script>
 </section>
 <section class="sec">
   <h2>See the work by type</h2>
